@@ -1,0 +1,17 @@
+{
+  "name": "@news-aggregator/shared",
+  "version": "1.0.0",
+  "description": "Shared types for news aggregator",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}

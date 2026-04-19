@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>📰 Сводка — IT новости</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+  <script src="https://unpkg.com/date-fns@2.30.0/index.min.js"></script>
+  <script src="https://unpkg.com/date-fns@2.30.0/locale/ru/index.min.js"></script>
+  
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; }
+    .header { background: white; border-bottom: 1px solid #e0e0e0; padding: 16px 24px; position: sticky; top: 0; z-index: 10; }
+    .header-content { max-width: 1200px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
+    .logo h1 { font-size: 28px; font-weight: 700; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .logo p { color: #666; font-size: 14px; margin-top: 4px; }
+    .controls { display: flex; gap: 12px; align-items: center; }
+    .search-box { position: relative; }
+    .search-box input { padding: 10px 12px 10px 40px; border: 1px solid #e0e0e0; border-radius: 24px; font-size: 14px; width: 280px; outline: none; }
+    .search-box span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #999; }
+    .filter-btn, .refresh-btn { padding: 10px 16px; border: 1px solid #e0e0e0; border-radius: 24px; background: white; cursor: pointer; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .filter-btn:hover, .refresh-btn:hover { background: #f5f5f5; }
+    .filter-btn.active { background: #667eea; color: white; border-color: #667eea; }
+    .filters-panel { max-width: 1200px; margin: 16px auto 0; padding: 16px; background: #f9f9f9; border-radius: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .source-tag { padding: 8px 16px; border: 1px solid #e0e0e0; border-radius: 20px; background: white; cursor: pointer; font-size: 14px; }
+    .source-tag:hover { transform: translateY(-1px); box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+    .news-container { max-width: 1200px; margin: 0 auto; padding: 24px; height: calc(100vh - 120px); overflow-y: auto; }
+    .news-card { border: 1px solid #e0e0e0; border-radius: 12px; padding: 16px; margin-bottom: 12px; background: white; cursor: pointer; transition: all 0.2s; display: flex; gap: 12px; }
+    .news-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); transform: translateY(-2px); }
+    .news-image { width: 100px; height: 100px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+    .news-content { flex: 1; }
+    .news-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; line-height: 1.4; }
+    .news-preview { color: #666; font-size: 14px; margin-bottom: 12px; line-height: 1.5; }
+    .news-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .source-badge { padding: 4px 8px; border-radius: 16px; font-size: 12px; font-weight: 500; color: white; }
+    .more-sources { background: #f0f0f0; color: #666; padding: 4px 8px; border-radius: 16px; font-size: 12px; }
+    .news-time { color: #999; font-size: 13px; }
+    .read-link { color: #0066CC; text-decoration: none; font-size: 13px; }
+    .read-link:hover { text-decoration: underline; }
+    .loading, .error { text-align: center; padding: 48px; color: #666; }
+    .status-bar { color: #666; font-size: 13px; margin-right: 16px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+    
+    const SOURCES = [
+      { id: "habr", name: "Habr", color: "#65A3BE" },
+      { id: "tproger", name: "Tproger", color: "#E74C3C" },
+      { id: "devby", name: "Dev.by", color: "#FF6B00" },
+      { id: "opennet", name: "OpenNet", color: "#2E8B57" },
+      { id: "xakep", name: "Xakep.ru", color: "#CC0000" },
+      { id: "itweek", name: "IT Week", color: "#0066CC" },
+      { id: "cnews", name: "CNews", color: "#1A4D80" },
+      { id: "3dnews-tech", name: "3DNews Tech", color: "#E6202B" },
+      { id: "servernews", name: "ServerNews", color: "#34495E" },
+      { id: "nplus1-tech", name: "N+1 Технологии", color: "#FF5A5F" },
+      { id: "ghacks", name: "gHacks", color: "#FF8C00" },
+      { id: "techcrunch", name: "TechCrunch", color: "#00A562" },
+      { id: "thenextweb", name: "TNW", color: "#FF3C1F" },
+      { id: "wired", name: "Wired", color: "#000000" },
+      { id: "arstechnica", name: "Ars Technica", color: "#FF4E00" }
+    ];
+
+    // Исправленный URL
+    const API_URL = "http://localhost:5000/api/news";
+
+    function NewsCard({ cluster }) {
+      const mainSource = cluster.sources?.[0];
+      const uniqueSources = [...new Set((cluster.sources || []).map(s => s.sourceName))];
+      
+      let timeAgo = '';
+      try {
+        if (cluster.pubDate) {
+          timeAgo = dateFns.formatDistanceToNow(new Date(cluster.pubDate), { 
+            addSuffix: true, 
+            locale: dateFns.ru 
+          });
+        }
+      } catch (e) {
+        timeAgo = 'недавно';
+      }
+
+      return (
+        <div className="news-card" onClick={() => mainSource?.link && window.open(mainSource.link, '_blank')}>
+          {cluster.imageUrl && <img className="news-image" src={cluster.imageUrl} alt="" />}
+          <div className="news-content">
+            <h3 className="news-title">{cluster.mainTitle}</h3>
+            <p className="news-preview">{cluster.preview}</p>
+            <div className="news-meta">
+              <div style={{ display: 'flex', gap: '6px' }}>
+                {uniqueSources.slice(0, 3).map(sourceName => {
+                  const source = SOURCES.find(s => s.name === sourceName);
+                  return (
+                    <span key={sourceName} className="source-badge" style={{ backgroundColor: source?.color || '#999' }}>
+                      {sourceName}
+                    </span>
+                  );
+                })}
+                {uniqueSources.length > 3 && <span className="more-sources">+{uniqueSources.length - 3}</span>}
+              </div>
+              <span className="news-time">{timeAgo}</span>
+              <span className="news-time">• {cluster.sources?.length || 0} источника</span>
+              {mainSource?.link && (
+                <a href={mainSource.link} target="_blank" rel="noopener noreferrer" className="read-link" onClick={(e) => e.stopPropagation()}>
+                  Читать →
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [news, setNews] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [error, setError] = useState(null);
+      const [selectedSource, setSelectedSource] = useState('');
+      const [showFilters, setShowFilters] = useState(false);
+      const [searchQuery, setSearchQuery] = useState('');
+      const [status, setStatus] = useState(null);
+
+      const loadNews = useCallback(async () => {
+        try {
+          setLoading(true);
+          const params = new URLSearchParams({ limit: '100' });
+          if (selectedSource) params.append('source', selectedSource);
+          
+          const response = await axios.get(`${API_URL}?${params}`);
+          setNews(response.data.clusters || []);
+          setError(null);
+        } catch (err) {
+          setError('Не удалось загрузить новости. Проверьте бэкенд.');
+          console.error(err);
+        } finally {
+          setLoading(false);
+        }
+      }, [selectedSource]);
+
+      const loadStatus = useCallback(async () => {
+        try {
+          const response = await axios.get(`${API_URL}/status`);
+          setStatus(response.data);
+        } catch (err) {
+          console.error('Ошибка статуса:', err);
+        }
+      }, []);
+
+      const searchNews = useCallback(async () => {
+        if (searchQuery.length < 2) {
+          loadNews();
+          return;
+        }
+        try {
+          setLoading(true);
+          const response = await axios.get(`${API_URL}/search?q=${encodeURIComponent(searchQuery)}`);
+          setNews(response.data.results || []);
+        } catch (err) {
+          console.error('Ошибка поиска:', err);
+        } finally {
+          setLoading(false);
+        }
+      }, [searchQuery, loadNews]);
+
+      useEffect(() => {
+        loadNews();
+        loadStatus();
+        const interval = setInterval(loadStatus, 30000);
+        return () => clearInterval(interval);
+      }, [loadNews, loadStatus]);
+
+      useEffect(() => {
+        const timer = setTimeout(() => {
+          if (searchQuery) searchNews();
+          else loadNews();
+        }, 500);
+        return () => clearTimeout(timer);
+      }, [searchQuery, searchNews, loadNews]);
+
+      let formattedTime = '';
+      if (status?.lastUpdated) {
+        try {
+          formattedTime = dateFns.format(new Date(status.lastUpdated), 'HH:mm', { locale: dateFns.ru });
+        } catch (e) {
+          formattedTime = status.lastUpdated;
+        }
+      }
+
+      return (
+        <div>
+          <header className="header">
+            <div className="header-content">
+              <div className="logo">
+                <h1>📰 Сводка</h1>
+                <p>IT-новости из 15 источников • Без повторов</p>
+              </div>
+              <div className="controls">
+                {status?.lastUpdated && <span className="status-bar">Обновлено: {formattedTime}</span>}
+                <div className="search-box">
+                  <span>🔍</span>
+                  <input type="text" placeholder="Поиск..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+                </div>
+                <button className={`filter-btn ${showFilters ? 'active' : ''}`} onClick={() => setShowFilters(!showFilters)}>
+                  🏷️ {selectedSource ? SOURCES.find(s => s.id === selectedSource)?.name : 'Все источники'}
+                </button>
+                <button className="refresh-btn" onClick={loadNews}>🔄</button>
+              </div>
+            </div>
+            {showFilters && (
+              <div className="filters-panel">
+                <span className={`source-tag ${!selectedSource ? 'active' : ''}`} style={!selectedSource ? { background: '#667eea', color: 'white' } : {}} onClick={() => setSelectedSource('')}>
+                  Все
+                </span>
+                {SOURCES.map(source => (
+                  <span key={source.id} className={`source-tag ${selectedSource === source.id ? 'active' : ''}`} style={selectedSource === source.id ? { background: source.color, color: 'white' } : {}} onClick={() => setSelectedSource(source.id)}>
+                    {source.name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </header>
+
+          <main className="news-container">
+            {loading && <div className="loading">⏳ Загрузка новостей...</div>}
+            {error && <div className="error">❌ {error}</div>}
+            {!loading && !error && news.length === 0 && <div className="loading">Новости не найдены</div>}
+            {!loading && !error && news.map(cluster => <NewsCard key={cluster.id} cluster={cluster} />)}
+          </main>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
